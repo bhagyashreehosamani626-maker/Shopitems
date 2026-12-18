@@ -1,0 +1,796 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Hardened Helper Primitives ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null
+        && (
+          request.auth.token.email_verified == true
+          || request.auth.token.firebase.sign_in_provider == 'password'
+        );
+    }
+
+    function hasAuthEmail() {
+      return isSignedIn()
+        && ('email' in request.auth.token)
+        && request.auth.token.email is string
+        && request.auth.token.email.size() >= 3
+        && request.auth.token.email.size() <= 150;
+    }
+
+    function authEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailKey(emailKey) {
+      return emailKey is string
+        && emailKey.size() >= 3
+        && emailKey.size() <= 150
+        && emailKey.matches('^[^/\\s@]+@[^/\\s@]+\\.[^/\\s@]+$');
+    }
+
+    function isValidInviteCode(code) {
+      return code is string && code.size() == 12 && code.matches('^FRESH-[A-Z0-9]{6}$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBoundedStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isHouseholdMember(householdId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/households/$(householdId)/members/$(request.auth.uid));
+    }
+
+    function isHouseholdAdmin(householdId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/households/$(householdId))
+        && get(/databases/$(database)/documents/households/$(householdId)).data.adminUserId == request.auth.uid;
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['userId', 'householdId', 'name', 'email', 'role', 'householdSize', 'currency', 'expiryWarningDays'])
+        && data.keys().hasOnly([
+          'userId', 'householdId', 'name', 'email', 'notificationEmail', 'relation',
+          'role', 'householdSize', 'currency', 'emailNotificationsEnabled',
+          'expiryWarningDays', 'lowStockThreshold', 'notifyOnDayOfExpiry', 'notifyOnExpired',
+          'browserNotificationsEnabled', 'avatar', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && isValidId(data.userId)
+        && isValidId(data.householdId)
+        && isBoundedStr(data.name, 1, 100)
+        && isBoundedStr(data.email, 3, 150)
+        && (!('notificationEmail' in data) || isBoundedStr(data.notificationEmail, 3, 150))
+        && (!('relation' in data) || isBoundedStr(data.relation, 0, 50))
+        && data.role in ['Household', 'Shared Apartment', 'Hostel', 'Restaurant']
+        && data.householdSize is number && data.householdSize >= 1 && data.householdSize <= 25
+        && isBoundedStr(data.currency, 1, 8)
+        && (!('emailNotificationsEnabled' in data) || data.emailNotificationsEnabled is bool)
+        && data.expiryWarningDays is number && data.expiryWarningDays >= 1 && data.expiryWarningDays <= 30
+        && (!('lowStockThreshold' in data) || (data.lowStockThreshold is number && data.lowStockThreshold >= 0 && data.lowStockThreshold <= 1000))
+        && (!('notifyOnDayOfExpiry' in data) || data.notifyOnDayOfExpiry is bool)
+        && (!('notifyOnExpired' in data) || data.notifyOnExpired is bool)
+        && (!('browserNotificationsEnabled' in data) || data.browserNotificationsEnabled is bool)
+        && (!('avatar' in data) || isBoundedStr(data.avatar, 0, 500))
+        && (!('createdAt' in data) || (data.createdAt is timestamp))
+        && (!('updatedAt' in data) || (data.updatedAt is timestamp));
+    }
+
+    function isValidHousehold(data, householdId) {
+      return data.keys().hasAll(['householdId', 'name', 'inviteCode', 'adminUserId', 'maxMembers', 'currency'])
+        && data.keys().hasOnly([
+          'householdId', 'name', 'inviteCode', 'adminUserId', 'maxMembers', 'currency',
+          'referenceDate', 'createdAt', 'updatedAt'
+        ])
+        && data.householdId == householdId
+        && isValidId(data.householdId)
+        && isBoundedStr(data.name, 1, 100)
+        && isValidInviteCode(data.inviteCode)
+        && isValidId(data.adminUserId)
+        && data.maxMembers is number && data.maxMembers >= 1 && data.maxMembers <= 25
+        && isBoundedStr(data.currency, 1, 8)
+        && (!('referenceDate' in data) || isBoundedStr(data.referenceDate, 8, 20))
+        && (!('createdAt' in data) || (data.createdAt is timestamp))
+        && (!('updatedAt' in data) || (data.updatedAt is timestamp));
+    }
+
+    function isValidHouseholdInvite(data, inviteCode) {
+      return data.keys().hasAll(['inviteCode', 'householdId', 'householdName', 'adminUserId', 'active'])
+        && data.keys().hasOnly(['inviteCode', 'householdId', 'householdName', 'adminUserId', 'active', 'createdAt'])
+        && data.inviteCode == inviteCode
+        && isValidInviteCode(data.inviteCode)
+        && isValidId(data.householdId)
+        && isBoundedStr(data.householdName, 1, 100)
+        && isValidId(data.adminUserId)
+        && data.active is bool
+        && (!('createdAt' in data) || (data.createdAt is timestamp));
+    }
+
+    function isValidInvitedEmailLookup(data, emailKey) {
+      return data.keys().hasAll(['email', 'householdId', 'householdName', 'inviteCode', 'adminUserId', 'addedDate'])
+        && data.keys().hasOnly(['email', 'householdId', 'householdName', 'inviteCode', 'adminUserId', 'addedDate'])
+        && data.email == emailKey
+        && isValidEmailKey(data.email)
+        && isValidId(data.householdId)
+        && isBoundedStr(data.householdName, 1, 100)
+        && isValidInviteCode(data.inviteCode)
+        && isValidId(data.adminUserId)
+        && isBoundedStr(data.addedDate, 8, 30);
+    }
+
+    function isValidAuthorizedEmail(data, householdId, emailKey) {
+      return data.keys().hasAll(['email', 'householdId', 'inviteCode', 'memberRole', 'addedBy', 'addedDate'])
+        && data.keys().hasOnly(['email', 'householdId', 'inviteCode', 'memberRole', 'addedBy', 'addedDate'])
+        && data.email == emailKey
+        && isValidEmailKey(data.email)
+        && data.householdId == householdId
+        && isValidId(data.householdId)
+        && isValidInviteCode(data.inviteCode)
+        && data.memberRole in ['household_admin', 'member']
+        && isValidId(data.addedBy)
+        && isBoundedStr(data.addedDate, 8, 30);
+    }
+
+    function isValidHouseholdMember(data, householdId, memberId) {
+      return data.keys().hasAll(['memberId', 'userId', 'householdId', 'name', 'email', 'memberRole', 'receiveExpiryAlerts', 'addedDate'])
+        && data.keys().hasOnly([
+          'memberId', 'userId', 'householdId', 'name', 'email', 'notificationEmail',
+          'relation', 'memberRole', 'receiveExpiryAlerts', 'expiryWarningDays',
+          'notifyOnDayOfExpiry', 'notifyOnExpired', 'hasAccount', 'inviteCode', 'addedDate'
+        ])
+        && data.memberId == memberId
+        && isValidId(data.memberId)
+        && data.householdId == householdId
+        && isValidId(data.householdId)
+        && (data.userId is string && data.userId.size() <= 128)
+        && isBoundedStr(data.name, 1, 100)
+        && isBoundedStr(data.email, 3, 150)
+        && (!('notificationEmail' in data) || isBoundedStr(data.notificationEmail, 3, 150))
+        && (!('relation' in data) || isBoundedStr(data.relation, 0, 50))
+        && data.memberRole in ['household_admin', 'member']
+        && data.receiveExpiryAlerts is bool
+        && (!('expiryWarningDays' in data) || (data.expiryWarningDays is number && data.expiryWarningDays >= 1 && data.expiryWarningDays <= 30))
+        && (!('notifyOnDayOfExpiry' in data) || data.notifyOnDayOfExpiry is bool)
+        && (!('notifyOnExpired' in data) || data.notifyOnExpired is bool)
+        && (!('hasAccount' in data) || data.hasAccount is bool)
+        && (!('inviteCode' in data) || isValidInviteCode(data.inviteCode))
+        && isBoundedStr(data.addedDate, 8, 30);
+    }
+
+    function isValidGroceryMaster(data, householdId, groceryId) {
+      return data.keys().hasAll(['groceryId', 'userId', 'householdId', 'groceryName', 'normalizedName', 'category', 'unit', 'defaultStorageType', 'defaultShelfLifeDays'])
+        && data.keys().hasOnly([
+          'groceryId', 'userId', 'householdId', 'groceryName', 'normalizedName', 'category',
+          'unit', 'defaultStorageType', 'defaultShelfLifeDays',
+          'lowStockThreshold', 'defaultPrice', 'createdAt'
+        ])
+        && data.groceryId == groceryId
+        && data.householdId == householdId
+        && isValidId(data.groceryId)
+        && isValidId(data.userId)
+        && isValidId(data.householdId)
+        && isBoundedStr(data.groceryName, 1, 120)
+        && isBoundedStr(data.normalizedName, 1, 120)
+        && isBoundedStr(data.category, 1, 60)
+        && isBoundedStr(data.unit, 1, 30)
+        && data.defaultStorageType in ['Refrigerator', 'Freezer', 'Cupboard / Pantry', 'Countertop']
+        && data.defaultShelfLifeDays is number && data.defaultShelfLifeDays >= 1 && data.defaultShelfLifeDays <= 3650
+        && (!('lowStockThreshold' in data) || (data.lowStockThreshold is number && data.lowStockThreshold >= 0 && data.lowStockThreshold <= 10000))
+        && (!('defaultPrice' in data) || (data.defaultPrice is number && data.defaultPrice >= 0 && data.defaultPrice <= 1000000))
+        && (!('createdAt' in data) || isBoundedStr(data.createdAt, 1, 64));
+    }
+
+    function isValidFreshnessRule(data, householdId, ruleId) {
+      return data.keys().hasAll(['ruleId', 'userId', 'householdId', 'groceryId', 'storageType', 'estimatedShelfLife', 'unit'])
+        && data.keys().hasOnly(['ruleId', 'userId', 'householdId', 'groceryId', 'groceryName', 'storageType', 'estimatedShelfLife', 'unit'])
+        && data.ruleId == ruleId
+        && data.householdId == householdId
+        && isValidId(data.ruleId)
+        && isValidId(data.userId)
+        && isValidId(data.householdId)
+        && isValidId(data.groceryId)
+        && (!('groceryName' in data) || isBoundedStr(data.groceryName, 1, 120))
+        && data.storageType in ['Refrigerator', 'Freezer', 'Cupboard / Pantry', 'Countertop']
+        && data.estimatedShelfLife is number && data.estimatedShelfLife >= 1 && data.estimatedShelfLife <= 3650
+        && data.unit in ['days', 'weeks', 'months'];
+    }
+
+    function isValidInventoryBatch(data, householdId, inventoryId) {
+      return data.keys().hasAll(['id', 'userId', 'householdId', 'name', 'category', 'quantity', 'unit', 'purchaseDate', 'expiryDate', 'storageLocation', 'status'])
+        && data.keys().hasOnly([
+          'id', 'userId', 'householdId', 'addedByName', 'groceryId', 'name', 'category', 'quantity', 'unit',
+          'purchaseDate', 'expiryDate', 'expirySource', 'price', 'storageLocation',
+          'lowStockThreshold', 'status', 'notes', 'barcode', 'brand', 'openedDate', 'consumedDate'
+        ])
+        && data.id == inventoryId
+        && data.householdId == householdId
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isValidId(data.householdId)
+        && (!('addedByName' in data) || isBoundedStr(data.addedByName, 1, 100))
+        && (!('groceryId' in data) || isBoundedStr(data.groceryId, 1, 128))
+        && isBoundedStr(data.name, 1, 120)
+        && isBoundedStr(data.category, 1, 60)
+        && data.quantity is number && data.quantity >= 0 && data.quantity <= 100000
+        && isBoundedStr(data.unit, 1, 30)
+        && isBoundedStr(data.purchaseDate, 8, 20)
+        && isBoundedStr(data.expiryDate, 8, 20)
+        && (!('expirySource' in data) || data.expirySource in ['manufacturer', 'estimated'])
+        && (!('price' in data) || (data.price is number && data.price >= 0 && data.price <= 1000000))
+        && data.storageLocation in ['Refrigerator', 'Freezer', 'Cupboard / Pantry', 'Countertop']
+        && (!('lowStockThreshold' in data) || (data.lowStockThreshold is number && data.lowStockThreshold >= 0 && data.lowStockThreshold <= 10000))
+        && data.status in ['active', 'consumed', 'wasted']
+        && (!('notes' in data) || isBoundedStr(data.notes, 0, 300))
+        && (!('barcode' in data) || isBoundedStr(data.barcode, 0, 64))
+        && (!('brand' in data) || isBoundedStr(data.brand, 0, 80))
+        && (!('openedDate' in data) || isBoundedStr(data.openedDate, 0, 20))
+        && (!('consumedDate' in data) || isBoundedStr(data.consumedDate, 0, 20));
+    }
+
+    function isValidPurchaseLog(data, householdId, purchaseId) {
+      return data.keys().hasAll(['purchaseId', 'userId', 'householdId', 'groceryName', 'purchasedQuantity', 'unit', 'purchaseDate'])
+        && data.keys().hasOnly([
+          'purchaseId', 'userId', 'householdId', 'addedByName', 'groceryId', 'inventoryId', 'groceryName',
+          'category', 'purchasedQuantity', 'unit', 'purchaseDate', 'expiryDate',
+          'storageType', 'price'
+        ])
+        && data.purchaseId == purchaseId
+        && data.householdId == householdId
+        && isValidId(data.purchaseId)
+        && isValidId(data.userId)
+        && isValidId(data.householdId)
+        && (!('addedByName' in data) || isBoundedStr(data.addedByName, 1, 100))
+        && (!('groceryId' in data) || isBoundedStr(data.groceryId, 1, 128))
+        && (!('inventoryId' in data) || isBoundedStr(data.inventoryId, 1, 128))
+        && isBoundedStr(data.groceryName, 1, 120)
+        && (!('category' in data) || isBoundedStr(data.category, 1, 60))
+        && data.purchasedQuantity is number && data.purchasedQuantity > 0 && data.purchasedQuantity <= 100000
+        && isBoundedStr(data.unit, 1, 30)
+        && isBoundedStr(data.purchaseDate, 8, 20)
+        && (!('expiryDate' in data) || isBoundedStr(data.expiryDate, 8, 20))
+        && (!('storageType' in data) || isBoundedStr(data.storageType, 1, 40))
+        && (!('price' in data) || (data.price is number && data.price >= 0 && data.price <= 1000000));
+    }
+
+    function isValidConsumptionLog(data, householdId, logId) {
+      return data.keys().hasAll(['logId', 'userId', 'householdId', 'inventoryId', 'groceryName', 'consumedQuantity', 'remainingQuantity', 'unit', 'consumedDate'])
+        && data.keys().hasOnly([
+          'logId', 'userId', 'householdId', 'actorName', 'inventoryId', 'groceryName', 'previousQuantity',
+          'consumedQuantity', 'newlyPurchasedQuantity', 'remainingQuantity',
+          'unit', 'consumedDate', 'notes'
+        ])
+        && data.logId == logId
+        && data.householdId == householdId
+        && isValidId(data.logId)
+        && isValidId(data.userId)
+        && isValidId(data.householdId)
+        && (!('actorName' in data) || isBoundedStr(data.actorName, 1, 100))
+        && isBoundedStr(data.inventoryId, 1, 128)
+        && isBoundedStr(data.groceryName, 1, 120)
+        && (!('previousQuantity' in data) || (data.previousQuantity is number && data.previousQuantity >= 0))
+        && data.consumedQuantity is number && data.consumedQuantity >= 0 && data.consumedQuantity <= 100000
+        && (!('newlyPurchasedQuantity' in data) || (data.newlyPurchasedQuantity is number && data.newlyPurchasedQuantity >= 0))
+        && data.remainingQuantity is number && data.remainingQuantity >= 0 && data.remainingQuantity <= 100000
+        && isBoundedStr(data.unit, 1, 30)
+        && isBoundedStr(data.consumedDate, 8, 20)
+        && (!('notes' in data) || isBoundedStr(data.notes, 0, 300));
+    }
+
+    function isValidWasteRecord(data, householdId, wasteId) {
+      return data.keys().hasAll(['id', 'userId', 'householdId', 'itemName', 'category', 'quantity', 'unit', 'reason', 'estimatedValue', 'wastedDate'])
+        && data.keys().hasOnly([
+          'id', 'userId', 'householdId', 'actorName', 'itemId', 'itemName', 'category',
+          'quantity', 'unit', 'reason', 'estimatedValue', 'wastedDate', 'notes'
+        ])
+        && data.id == wasteId
+        && data.householdId == householdId
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isValidId(data.householdId)
+        && (!('actorName' in data) || isBoundedStr(data.actorName, 1, 100))
+        && (!('itemId' in data) || isBoundedStr(data.itemId, 0, 128))
+        && isBoundedStr(data.itemName, 1, 120)
+        && isBoundedStr(data.category, 1, 60)
+        && data.quantity is number && data.quantity > 0 && data.quantity <= 100000
+        && isBoundedStr(data.unit, 1, 30)
+        && data.reason in [
+          'Spoiled / Rotten',
+          'Past Expiry Date',
+          'Leftover Neglected',
+          'Bad Smell / Taste',
+          'Over-purchased',
+          'Other'
+        ]
+        && data.estimatedValue is number && data.estimatedValue >= 0 && data.estimatedValue <= 1000000
+        && isBoundedStr(data.wastedDate, 8, 20)
+        && (!('notes' in data) || isBoundedStr(data.notes, 0, 300));
+    }
+
+    function isValidShoppingItem(data, householdId, shoppingId) {
+      return data.keys().hasAll(['id', 'userId', 'householdId', 'itemName', 'category', 'quantity', 'unit', 'priority', 'status', 'addedDate'])
+        && data.keys().hasOnly([
+          'id', 'userId', 'householdId', 'addedByName', 'itemName', 'category',
+          'quantity', 'unit', 'estimatedPrice', 'priority', 'status', 'notes', 'addedDate'
+        ])
+        && data.id == shoppingId
+        && data.householdId == householdId
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isValidId(data.householdId)
+        && (!('addedByName' in data) || isBoundedStr(data.addedByName, 1, 100))
+        && isBoundedStr(data.itemName, 1, 120)
+        && isBoundedStr(data.category, 1, 60)
+        && data.quantity is number && data.quantity > 0 && data.quantity <= 100000
+        && isBoundedStr(data.unit, 1, 30)
+        && (!('estimatedPrice' in data) || (data.estimatedPrice is number && data.estimatedPrice >= 0 && data.estimatedPrice <= 1000000))
+        && data.priority in ['High', 'Medium', 'Low']
+        && data.status in ['pending', 'purchased']
+        && (!('notes' in data) || isBoundedStr(data.notes, 0, 300))
+        && isBoundedStr(data.addedDate, 8, 20);
+    }
+
+    function isValidNotificationRecord(data, householdId, notificationId) {
+      return data.keys().hasAll(['notificationId', 'userId', 'householdId', 'message', 'notificationType', 'notificationDate', 'status', 'dedupKey'])
+        && data.keys().hasOnly([
+          'notificationId', 'userId', 'householdId', 'inventoryId', 'itemName',
+          'message', 'notificationType', 'notificationDate', 'status', 'dedupKey'
+        ])
+        && data.notificationId == notificationId
+        && data.householdId == householdId
+        && isValidId(data.notificationId)
+        && isValidId(data.userId)
+        && isValidId(data.householdId)
+        && (!('inventoryId' in data) || isBoundedStr(data.inventoryId, 0, 128))
+        && (!('itemName' in data) || isBoundedStr(data.itemName, 1, 120))
+        && isBoundedStr(data.message, 1, 400)
+        && data.notificationType in ['expiring_soon', 'expired', 'low_stock']
+        && isBoundedStr(data.notificationDate, 8, 30)
+        && data.status in ['unread', 'read']
+        && isBoundedStr(data.dedupKey, 1, 180);
+    }
+
+    function isValidRecipeRecord(data, householdId, recipeId) {
+      return data.keys().hasAll(['id', 'householdId', 'name', 'category', 'prepTime', 'cookTime', 'servings', 'difficulty', 'description', 'ingredients', 'instructions', 'tips', 'imageEmoji'])
+        && data.keys().hasOnly([
+          'id', 'householdId', 'name', 'category', 'prepTime', 'cookTime', 'servings',
+          'difficulty', 'description', 'ingredients', 'instructions', 'tips',
+          'targetExpiringItems', 'imageEmoji', 'imageUrl', 'isAiGenerated'
+        ])
+        && data.id == recipeId
+        && data.householdId == householdId
+        && isValidId(data.id)
+        && isValidId(data.householdId)
+        && isBoundedStr(data.name, 1, 140)
+        && isBoundedStr(data.category, 1, 60)
+        && isBoundedStr(data.prepTime, 1, 30)
+        && isBoundedStr(data.cookTime, 1, 30)
+        && data.servings is number && data.servings >= 1 && data.servings <= 100
+        && data.difficulty in ['Easy', 'Medium', 'Hard']
+        && isBoundedStr(data.description, 0, 500)
+        && data.ingredients is list && data.ingredients.size() <= 30
+        && (data.ingredients.size() == 0 || (data.ingredients[0] is map && data.ingredients[0].name is string))
+        && data.instructions is list && data.instructions.size() <= 30
+        && (data.instructions.size() == 0 || data.instructions[0] is string)
+        && isBoundedStr(data.tips, 0, 400)
+        && (!('targetExpiringItems' in data) || (data.targetExpiringItems is list && data.targetExpiringItems.size() <= 20 && (data.targetExpiringItems.size() == 0 || data.targetExpiringItems[0] is string)))
+        && isBoundedStr(data.imageEmoji, 1, 16)
+        && (!('imageUrl' in data) || isBoundedStr(data.imageUrl, 0, 500))
+        && (!('isAiGenerated' in data) || data.isAiGenerated is bool);
+    }
+
+    function isValidEmailDispatchLog(data, householdId, logId) {
+      return data.keys().hasAll(['id', 'householdId', 'userId', 'recipientEmail', 'recipientName', 'subject', 'itemCount', 'preview', 'status', 'sentAt'])
+        && data.keys().hasOnly([
+          'id', 'householdId', 'userId', 'recipientEmail', 'recipientName',
+          'subject', 'itemCount', 'preview', 'status', 'errorMessage', 'sentAt'
+        ])
+        && data.id == logId
+        && data.householdId == householdId
+        && isValidId(data.id)
+        && isValidId(data.householdId)
+        && (data.userId is string && data.userId.size() <= 128)
+        && isBoundedStr(data.recipientEmail, 3, 150)
+        && isBoundedStr(data.recipientName, 1, 100)
+        && isBoundedStr(data.subject, 1, 240)
+        && data.itemCount is number && data.itemCount >= 0 && data.itemCount <= 1000
+        && isBoundedStr(data.preview, 0, 500)
+        && data.status in ['sent', 'queued_no_smtp', 'failed']
+        && (!('errorMessage' in data) || isBoundedStr(data.errorMessage, 0, 400))
+        && isBoundedStr(data.sentAt, 8, 64);
+    }
+
+    function isValidEmailDedupRecord(data, householdId, dedupId) {
+      return data.keys().hasAll(['dedupId', 'householdId', 'userId', 'sentDate', 'status', 'createdAt'])
+        && data.keys().hasOnly(['dedupId', 'householdId', 'userId', 'sentDate', 'status', 'createdAt'])
+        && data.dedupId == dedupId
+        && data.householdId == householdId
+        && isValidId(data.dedupId)
+        && isValidId(data.householdId)
+        && (data.userId is string && data.userId.size() <= 128)
+        && isBoundedStr(data.sentDate, 8, 20)
+        && data.status in ['sent', 'queued_no_smtp']
+        && isBoundedStr(data.createdAt, 8, 64);
+    }
+
+    // --- 1. Private User Profile (PII Isolated to Owner) ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/households/$(incoming().householdId)/members/$(userId));
+      allow update: if isValidId(userId) && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/households/$(incoming().householdId)/members/$(userId))
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'householdId', 'name', 'notificationEmail', 'relation', 'role',
+          'householdSize', 'currency', 'emailNotificationsEnabled', 'expiryWarningDays',
+          'lowStockThreshold', 'notifyOnDayOfExpiry', 'notifyOnExpired',
+          'browserNotificationsEnabled', 'avatar', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // --- 2. Invite Code Lookup Index (Get-only, Zero List Scraping, Zero PII) ---
+    match /household_invites/{inviteCode} {
+      allow get: if isSignedIn() && isValidInviteCode(inviteCode);
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidInviteCode(inviteCode)
+        && isValidHouseholdInvite(incoming(), inviteCode)
+        && incoming().adminUserId == request.auth.uid
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/households/$(incoming().householdId));
+      allow update: if isSignedIn()
+        && isValidInviteCode(inviteCode)
+        && isValidHouseholdInvite(incoming(), inviteCode)
+        && existing().adminUserId == request.auth.uid
+        && incoming().adminUserId == existing().adminUserId
+        && incoming().householdId == existing().householdId
+        && incoming().inviteCode == existing().inviteCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['active', 'householdName']);
+      allow delete: if isSignedIn()
+        && isValidInviteCode(inviteCode)
+        && existing().adminUserId == request.auth.uid;
+    }
+
+    // --- 2b. Private Invited Email Lookup (Strictly Restricted to Exact Authenticated Email Holder) ---
+    match /invited_emails/{emailKey} {
+      allow get: if isValidEmailKey(emailKey)
+        && hasAuthEmail()
+        && authEmail() == emailKey;
+      allow list: if false;
+      allow create: if isValidEmailKey(emailKey)
+        && isSignedIn()
+        && isValidInvitedEmailLookup(incoming(), emailKey)
+        && isHouseholdAdmin(incoming().householdId)
+        && incoming().adminUserId == request.auth.uid;
+      allow update: if isValidEmailKey(emailKey)
+        && isSignedIn()
+        && isValidInvitedEmailLookup(incoming(), emailKey)
+        && isHouseholdAdmin(incoming().householdId)
+        && incoming().adminUserId == request.auth.uid
+        && incoming().email == existing().email
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'householdId', 'householdName', 'inviteCode', 'adminUserId', 'addedDate'
+        ]);
+      allow delete: if isValidEmailKey(emailKey)
+        && isSignedIn()
+        && resource != null
+        && isHouseholdAdmin(existing().householdId);
+    }
+
+    // --- 3. Shared Household Workspace & Member-Gated Subcollections ---
+    match /households/{householdId} {
+      allow get: if isValidId(householdId) && isHouseholdMember(householdId);
+      allow list: if false;
+      allow create: if isValidId(householdId)
+        && isSignedIn()
+        && isValidHousehold(incoming(), householdId)
+        && incoming().adminUserId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/households/$(householdId)/members/$(request.auth.uid))
+        && existsAfter(/databases/$(database)/documents/household_invites/$(incoming().inviteCode));
+      allow update: if isValidId(householdId)
+        && isValidHousehold(incoming(), householdId)
+        && incoming().householdId == existing().householdId
+        && incoming().adminUserId == existing().adminUserId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isHouseholdAdmin(householdId) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'inviteCode', 'maxMembers', 'currency', 'referenceDate', 'updatedAt'
+          ])) ||
+          (isHouseholdMember(householdId) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'referenceDate', 'updatedAt'
+          ]))
+        );
+      allow delete: if false;
+
+      match /authorized_emails/{emailKey} {
+        allow get: if isValidId(householdId)
+          && isValidEmailKey(emailKey)
+          && (
+            isHouseholdMember(householdId)
+            || (hasAuthEmail() && authEmail() == emailKey)
+          );
+        allow list: if isValidId(householdId) && isHouseholdMember(householdId) && resource.data.householdId == householdId;
+        allow create: if isValidId(householdId)
+          && isValidEmailKey(emailKey)
+          && isSignedIn()
+          && isValidAuthorizedEmail(incoming(), householdId, emailKey)
+          && incoming().addedBy == request.auth.uid
+          && (
+            isHouseholdAdmin(householdId) ||
+            (
+              hasAuthEmail()
+              && authEmail() == emailKey
+              && incoming().memberRole == 'household_admin'
+              && getAfter(/databases/$(database)/documents/households/$(householdId)).data.adminUserId == request.auth.uid
+            )
+          );
+        allow update: if isValidId(householdId)
+          && isValidEmailKey(emailKey)
+          && isHouseholdAdmin(householdId)
+          && isValidAuthorizedEmail(incoming(), householdId, emailKey)
+          && incoming().householdId == existing().householdId
+          && incoming().email == existing().email
+          && incoming().addedBy == existing().addedBy
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'inviteCode', 'memberRole', 'addedDate'
+          ]);
+        allow delete: if isValidId(householdId)
+          && isValidEmailKey(emailKey)
+          && isHouseholdAdmin(householdId)
+          && resource != null
+          && existing().memberRole != 'household_admin';
+      }
+
+      match /members/{memberId} {
+        allow get: if isValidId(householdId) && isValidId(memberId) && (isHouseholdMember(householdId) || (isSignedIn() && memberId == request.auth.uid));
+        allow list: if isValidId(householdId) && isHouseholdMember(householdId) && resource.data.householdId == householdId;
+        allow create: if isValidId(householdId)
+          && isValidId(memberId)
+          && isSignedIn()
+          && isValidHouseholdMember(incoming(), householdId, memberId)
+          && (
+            (
+              memberId == request.auth.uid
+              && incoming().userId == request.auth.uid
+              && incoming().memberRole == 'household_admin'
+              && hasAuthEmail()
+              && incoming().email.lower() == authEmail()
+              && getAfter(/databases/$(database)/documents/households/$(householdId)).data.adminUserId == request.auth.uid
+            ) ||
+            (
+              isHouseholdAdmin(householdId)
+              && incoming().memberRole == 'member'
+            ) ||
+            (
+              memberId == request.auth.uid
+              && incoming().userId == request.auth.uid
+              && incoming().memberRole == 'member'
+              && hasAuthEmail()
+              && incoming().email.lower() == authEmail()
+              && exists(/databases/$(database)/documents/households/$(householdId)/authorized_emails/$(authEmail()))
+              && get(/databases/$(database)/documents/households/$(householdId)/authorized_emails/$(authEmail())).data.householdId == householdId
+              && ('inviteCode' in incoming())
+              && isValidInviteCode(incoming().inviteCode)
+              && exists(/databases/$(database)/documents/household_invites/$(incoming().inviteCode))
+              && get(/databases/$(database)/documents/household_invites/$(incoming().inviteCode)).data.householdId == householdId
+              && get(/databases/$(database)/documents/household_invites/$(incoming().inviteCode)).data.active == true
+            )
+          );
+        allow update: if isValidId(householdId)
+          && isValidId(memberId)
+          && isSignedIn()
+          && isValidHouseholdMember(incoming(), householdId, memberId)
+          && incoming().householdId == existing().householdId
+          && incoming().memberId == existing().memberId
+          && incoming().userId == existing().userId
+          && incoming().memberRole == existing().memberRole
+          && (
+            (
+              isHouseholdAdmin(householdId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'name', 'email', 'notificationEmail', 'relation', 'receiveExpiryAlerts',
+                'expiryWarningDays', 'notifyOnDayOfExpiry', 'notifyOnExpired'
+              ])
+            ) ||
+            (
+              memberId == request.auth.uid
+              && incoming().userId == request.auth.uid
+              && hasAuthEmail()
+              && exists(/databases/$(database)/documents/households/$(householdId)/authorized_emails/$(authEmail()))
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'name', 'notificationEmail', 'relation', 'receiveExpiryAlerts',
+                'expiryWarningDays', 'notifyOnDayOfExpiry', 'notifyOnExpired', 'hasAccount', 'inviteCode'
+              ])
+            )
+          );
+        allow delete: if isValidId(householdId)
+          && isValidId(memberId)
+          && isHouseholdAdmin(householdId)
+          && resource != null
+          && memberId != request.auth.uid
+          && existing().memberRole != 'household_admin';
+      }
+
+      match /grocery_master/{groceryId} {
+        allow get: if isValidId(householdId) && isValidId(groceryId) && isHouseholdMember(householdId);
+        allow list: if isValidId(householdId) && isHouseholdMember(householdId) && resource.data.householdId == householdId;
+        allow create: if isValidId(householdId) && isValidId(groceryId) && isHouseholdMember(householdId)
+          && isValidGroceryMaster(incoming(), householdId, groceryId)
+          && incoming().userId == request.auth.uid;
+        allow update: if isValidId(householdId) && isValidId(groceryId) && isHouseholdMember(householdId)
+          && isValidGroceryMaster(incoming(), householdId, groceryId)
+          && incoming().householdId == existing().householdId
+          && incoming().groceryId == existing().groceryId
+          && incoming().userId == existing().userId
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'groceryName', 'normalizedName', 'category', 'unit',
+            'defaultStorageType', 'defaultShelfLifeDays', 'lowStockThreshold', 'defaultPrice'
+          ]);
+        allow delete: if isValidId(householdId) && isValidId(groceryId) && isHouseholdMember(householdId);
+      }
+
+      match /freshness_rules/{ruleId} {
+        allow get: if isValidId(householdId) && isValidId(ruleId) && isHouseholdMember(householdId);
+        allow list: if isValidId(householdId) && isHouseholdMember(householdId) && resource.data.householdId == householdId;
+        allow create: if isValidId(householdId) && isValidId(ruleId) && isHouseholdMember(householdId)
+          && isValidFreshnessRule(incoming(), householdId, ruleId)
+          && incoming().userId == request.auth.uid;
+        allow update: if isValidId(householdId) && isValidId(ruleId) && isHouseholdMember(householdId)
+          && isValidFreshnessRule(incoming(), householdId, ruleId)
+          && incoming().householdId == existing().householdId
+          && incoming().ruleId == existing().ruleId
+          && incoming().userId == existing().userId
+          && incoming().diff(existing()).affectedKeys().hasOnly(['storageType', 'estimatedShelfLife', 'unit']);
+        allow delete: if isValidId(householdId) && isValidId(ruleId) && isHouseholdMember(householdId);
+      }
+
+      match /inventory/{inventoryId} {
+        allow get: if isValidId(householdId) && isValidId(inventoryId) && isHouseholdMember(householdId);
+        allow list: if isValidId(householdId) && isHouseholdMember(householdId) && resource.data.householdId == householdId;
+        allow create: if isValidId(householdId) && isValidId(inventoryId) && isHouseholdMember(householdId)
+          && isValidInventoryBatch(incoming(), householdId, inventoryId)
+          && incoming().userId == request.auth.uid;
+        allow update: if isValidId(householdId) && isValidId(inventoryId) && isHouseholdMember(householdId)
+          && isValidInventoryBatch(incoming(), householdId, inventoryId)
+          && incoming().householdId == existing().householdId
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'category', 'quantity', 'unit', 'purchaseDate', 'expiryDate',
+            'expirySource', 'price', 'storageLocation', 'lowStockThreshold',
+            'status', 'notes', 'barcode', 'brand', 'openedDate', 'consumedDate'
+          ]);
+        allow delete: if isValidId(householdId) && isValidId(inventoryId) && isHouseholdMember(householdId);
+      }
+
+      match /purchase_log/{purchaseId} {
+        allow get: if isValidId(householdId) && isValidId(purchaseId) && isHouseholdMember(householdId);
+        allow list: if isValidId(householdId) && isHouseholdMember(householdId) && resource.data.householdId == householdId;
+        allow create: if isValidId(householdId) && isValidId(purchaseId) && isHouseholdMember(householdId)
+          && isValidPurchaseLog(incoming(), householdId, purchaseId)
+          && incoming().userId == request.auth.uid;
+        allow update: if false;
+        allow delete: if isValidId(householdId) && isValidId(purchaseId) && isHouseholdAdmin(householdId);
+      }
+
+      match /consumption_log/{logId} {
+        allow get: if isValidId(householdId) && isValidId(logId) && isHouseholdMember(householdId);
+        allow list: if isValidId(householdId) && isHouseholdMember(householdId) && resource.data.householdId == householdId;
+        allow create: if isValidId(householdId) && isValidId(logId) && isHouseholdMember(householdId)
+          && isValidConsumptionLog(incoming(), householdId, logId)
+          && incoming().userId == request.auth.uid;
+        allow update: if false;
+        allow delete: if isValidId(householdId) && isValidId(logId) && isHouseholdAdmin(householdId);
+      }
+
+      match /waste_records/{wasteId} {
+        allow get: if isValidId(householdId) && isValidId(wasteId) && isHouseholdMember(householdId);
+        allow list: if isValidId(householdId) && isHouseholdMember(householdId) && resource.data.householdId == householdId;
+        allow create: if isValidId(householdId) && isValidId(wasteId) && isHouseholdMember(householdId)
+          && isValidWasteRecord(incoming(), householdId, wasteId)
+          && incoming().userId == request.auth.uid;
+        allow update: if false;
+        allow delete: if isValidId(householdId) && isValidId(wasteId) && isHouseholdAdmin(householdId);
+      }
+
+      match /shopping_items/{shoppingId} {
+        allow get: if isValidId(householdId) && isValidId(shoppingId) && isHouseholdMember(householdId);
+        allow list: if isValidId(householdId) && isHouseholdMember(householdId) && resource.data.householdId == householdId;
+        allow create: if isValidId(householdId) && isValidId(shoppingId) && isHouseholdMember(householdId)
+          && isValidShoppingItem(incoming(), householdId, shoppingId)
+          && incoming().userId == request.auth.uid;
+        allow update: if isValidId(householdId) && isValidId(shoppingId) && isHouseholdMember(householdId)
+          && isValidShoppingItem(incoming(), householdId, shoppingId)
+          && incoming().householdId == existing().householdId
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'itemName', 'category', 'quantity', 'unit', 'estimatedPrice', 'priority', 'status', 'notes'
+          ]);
+        allow delete: if isValidId(householdId) && isValidId(shoppingId) && isHouseholdMember(householdId);
+      }
+
+      match /notifications/{notificationId} {
+        allow get: if isValidId(householdId) && isValidId(notificationId) && isHouseholdMember(householdId);
+        allow list: if isValidId(householdId) && isHouseholdMember(householdId) && resource.data.householdId == householdId;
+        allow create: if isValidId(householdId) && isValidId(notificationId) && isHouseholdMember(householdId)
+          && isValidNotificationRecord(incoming(), householdId, notificationId)
+          && incoming().userId == request.auth.uid;
+        allow update: if isValidId(householdId) && isValidId(notificationId) && isHouseholdMember(householdId)
+          && isValidNotificationRecord(incoming(), householdId, notificationId)
+          && incoming().householdId == existing().householdId
+          && incoming().notificationId == existing().notificationId
+          && incoming().userId == existing().userId
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+        allow delete: if isValidId(householdId) && isValidId(notificationId) && isHouseholdAdmin(householdId);
+      }
+
+      match /recipes/{recipeId} {
+        allow get: if isValidId(householdId) && isValidId(recipeId) && isHouseholdMember(householdId);
+        allow list: if isValidId(householdId) && isHouseholdMember(householdId) && resource.data.householdId == householdId;
+        allow create: if isValidId(householdId) && isValidId(recipeId) && isHouseholdMember(householdId)
+          && isValidRecipeRecord(incoming(), householdId, recipeId);
+        allow update: if false;
+        allow delete: if isValidId(householdId) && isValidId(recipeId) && isHouseholdMember(householdId);
+      }
+
+      match /email_logs/{logId} {
+        allow get: if isValidId(householdId) && isValidId(logId) && isHouseholdMember(householdId);
+        allow list: if isValidId(householdId) && isHouseholdMember(householdId) && resource.data.householdId == householdId;
+        allow create: if isValidId(householdId) && isValidId(logId) && isHouseholdMember(householdId)
+          && isValidEmailDispatchLog(incoming(), householdId, logId);
+        allow update: if false;
+        allow delete: if isValidId(householdId) && isValidId(logId) && isHouseholdAdmin(householdId);
+      }
+
+      match /email_dedup/{dedupId} {
+        allow get: if isValidId(householdId) && isValidId(dedupId) && isHouseholdMember(householdId);
+        allow list: if isValidId(householdId) && isHouseholdMember(householdId) && resource.data.householdId == householdId;
+        allow create: if isValidId(householdId) && isValidId(dedupId) && isHouseholdMember(householdId)
+          && isValidEmailDedupRecord(incoming(), householdId, dedupId);
+        allow update: if isValidId(householdId) && isValidId(dedupId) && isHouseholdMember(householdId)
+          && isValidEmailDedupRecord(incoming(), householdId, dedupId)
+          && incoming().householdId == existing().householdId
+          && incoming().dedupId == existing().dedupId
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'sentDate']);
+        allow delete: if isValidId(householdId) && isValidId(dedupId) && isHouseholdAdmin(householdId);
+      }
+    }
+  }
+}

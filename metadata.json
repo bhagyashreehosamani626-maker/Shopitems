@@ -1,0 +1,11 @@
+{
+  "name": "Remix Remix Remix fresh-grocery",
+  "description": "Imported from GitHub",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

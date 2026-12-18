@@ -1,0 +1,1037 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile pointing to active shared household and alert settings",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "householdId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 150
+        },
+        "notificationEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 150
+        },
+        "relation": {
+          "type": "string",
+          "maxLength": 50
+        },
+        "role": {
+          "type": "string",
+          "enum": ["Household", "Shared Apartment", "Hostel", "Restaurant"]
+        },
+        "householdSize": {
+          "type": "number"
+        },
+        "currency": {
+          "type": "string",
+          "maxLength": 8
+        },
+        "emailNotificationsEnabled": {
+          "type": "boolean"
+        },
+        "expiryWarningDays": {
+          "type": "number"
+        },
+        "lowStockThreshold": {
+          "type": "number"
+        },
+        "notifyOnDayOfExpiry": {
+          "type": "boolean"
+        },
+        "notifyOnExpired": {
+          "type": "boolean"
+        },
+        "browserNotificationsEnabled": {
+          "type": "boolean"
+        },
+        "avatar": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        }
+      },
+      "required": ["userId", "householdId", "name", "email", "role", "householdSize", "currency", "expiryWarningDays"]
+    },
+    "Household": {
+      "title": "Household",
+      "description": "Shared multi-member household workspace with unique invitation code",
+      "type": "object",
+      "properties": {
+        "householdId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "inviteCode": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 12,
+          "pattern": "^FRESH-[A-Z0-9]{6}$"
+        },
+        "adminUserId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "maxMembers": {
+          "type": "number"
+        },
+        "currency": {
+          "type": "string",
+          "maxLength": 8
+        },
+        "referenceDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        }
+      },
+      "required": ["householdId", "name", "inviteCode", "adminUserId", "maxMembers", "currency"]
+    },
+    "HouseholdInvite": {
+      "title": "HouseholdInvite",
+      "description": "PII-free invite code index mapping invite codes to household IDs",
+      "type": "object",
+      "properties": {
+        "inviteCode": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 12,
+          "pattern": "^FRESH-[A-Z0-9]{6}$"
+        },
+        "householdId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "householdName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "adminUserId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        }
+      },
+      "required": ["inviteCode", "householdId", "householdName", "adminUserId", "active"]
+    },
+    "HouseholdMember": {
+      "title": "HouseholdMember",
+      "description": "Household member record serving as access control gate and email recipient directory",
+      "type": "object",
+      "properties": {
+        "memberId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "householdId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 150
+        },
+        "notificationEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 150
+        },
+        "relation": {
+          "type": "string",
+          "maxLength": 50
+        },
+        "memberRole": {
+          "type": "string",
+          "enum": ["household_admin", "member"]
+        },
+        "receiveExpiryAlerts": {
+          "type": "boolean"
+        },
+        "expiryWarningDays": {
+          "type": "number"
+        },
+        "notifyOnDayOfExpiry": {
+          "type": "boolean"
+        },
+        "notifyOnExpired": {
+          "type": "boolean"
+        },
+        "hasAccount": {
+          "type": "boolean"
+        },
+        "inviteCode": {
+          "type": "string",
+          "maxLength": 12
+        },
+        "addedDate": {
+          "type": "string",
+          "maxLength": 30
+        }
+      },
+      "required": ["memberId", "userId", "householdId", "name", "email", "memberRole", "receiveExpiryAlerts", "addedDate"]
+    },
+    "GroceryMaster": {
+      "title": "GroceryMaster",
+      "description": "Reusable grocery product template scoped to household",
+      "type": "object",
+      "properties": {
+        "groceryId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "householdId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "groceryName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "normalizedName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "defaultStorageType": {
+          "type": "string",
+          "enum": ["Refrigerator", "Freezer", "Cupboard / Pantry", "Countertop"]
+        },
+        "defaultShelfLifeDays": {
+          "type": "number"
+        },
+        "lowStockThreshold": {
+          "type": "number"
+        },
+        "defaultPrice": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "required": ["groceryId", "userId", "householdId", "groceryName", "normalizedName", "category", "unit", "defaultStorageType", "defaultShelfLifeDays"]
+    },
+    "FreshnessRule": {
+      "title": "FreshnessRule",
+      "description": "Estimated shelf-life rule based on grocery item and storage condition",
+      "type": "object",
+      "properties": {
+        "ruleId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "householdId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "groceryId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "groceryName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "storageType": {
+          "type": "string",
+          "enum": ["Refrigerator", "Freezer", "Cupboard / Pantry", "Countertop"]
+        },
+        "estimatedShelfLife": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string",
+          "enum": ["days", "weeks", "months"]
+        }
+      },
+      "required": ["ruleId", "userId", "householdId", "groceryId", "storageType", "estimatedShelfLife", "unit"]
+    },
+    "InventoryBatch": {
+      "title": "InventoryBatch",
+      "description": "Batch-tracked grocery inventory item synced across household members",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "householdId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "addedByName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "groceryId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "purchaseDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "expiryDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "expirySource": {
+          "type": "string",
+          "enum": ["manufacturer", "estimated"]
+        },
+        "price": {
+          "type": "number"
+        },
+        "storageLocation": {
+          "type": "string",
+          "enum": ["Refrigerator", "Freezer", "Cupboard / Pantry", "Countertop"]
+        },
+        "lowStockThreshold": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "consumed", "wasted"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "barcode": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "brand": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "openedDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "consumedDate": {
+          "type": "string",
+          "maxLength": 20
+        }
+      },
+      "required": ["id", "userId", "householdId", "name", "category", "quantity", "unit", "purchaseDate", "expiryDate", "storageLocation", "status"]
+    },
+    "PurchaseLog": {
+      "title": "PurchaseLog",
+      "description": "Immutable household purchase log",
+      "type": "object",
+      "properties": {
+        "purchaseId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "householdId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "addedByName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "groceryId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "inventoryId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "groceryName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "purchasedQuantity": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "purchaseDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "expiryDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "storageType": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "price": {
+          "type": "number"
+        }
+      },
+      "required": ["purchaseId", "userId", "householdId", "groceryName", "purchasedQuantity", "unit", "purchaseDate"]
+    },
+    "ConsumptionLog": {
+      "title": "ConsumptionLog",
+      "description": "Immutable household consumption log",
+      "type": "object",
+      "properties": {
+        "logId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "householdId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "inventoryId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "groceryName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "previousQuantity": {
+          "type": "number"
+        },
+        "consumedQuantity": {
+          "type": "number"
+        },
+        "newlyPurchasedQuantity": {
+          "type": "number"
+        },
+        "remainingQuantity": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "consumedDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        }
+      },
+      "required": ["logId", "userId", "householdId", "inventoryId", "groceryName", "consumedQuantity", "remainingQuantity", "unit", "consumedDate"]
+    },
+    "WasteRecord": {
+      "title": "WasteRecord",
+      "description": "Immutable food wastage log",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "householdId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "itemId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "itemName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "Spoiled / Rotten",
+            "Past Expiry Date",
+            "Leftover Neglected",
+            "Bad Smell / Taste",
+            "Over-purchased",
+            "Other"
+          ]
+        },
+        "estimatedValue": {
+          "type": "number"
+        },
+        "wastedDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        }
+      },
+      "required": ["id", "userId", "householdId", "itemName", "category", "quantity", "unit", "reason", "estimatedValue", "wastedDate"]
+    },
+    "ShoppingItem": {
+      "title": "ShoppingItem",
+      "description": "Shared household shopping list item",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "householdId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "addedByName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "itemName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "estimatedPrice": {
+          "type": "number"
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["High", "Medium", "Low"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "purchased"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "addedDate": {
+          "type": "string",
+          "maxLength": 20
+        }
+      },
+      "required": ["id", "userId", "householdId", "itemName", "category", "quantity", "unit", "priority", "status", "addedDate"]
+    },
+    "NotificationRecord": {
+      "title": "NotificationRecord",
+      "description": "Shared household expiry and low-stock notifications",
+      "type": "object",
+      "properties": {
+        "notificationId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "householdId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "inventoryId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "itemName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "notificationType": {
+          "type": "string",
+          "enum": ["expiring_soon", "expired", "low_stock"]
+        },
+        "notificationDate": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "status": {
+          "type": "string",
+          "enum": ["unread", "read"]
+        },
+        "dedupKey": {
+          "type": "string",
+          "maxLength": 180
+        }
+      },
+      "required": ["notificationId", "userId", "householdId", "message", "notificationType", "notificationDate", "status", "dedupKey"]
+    },
+    "RecipeRecord": {
+      "title": "RecipeRecord",
+      "description": "Custom recipe saved within a shared household",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "householdId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "prepTime": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "cookTime": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "servings": {
+          "type": "number"
+        },
+        "difficulty": {
+          "type": "string",
+          "enum": ["Easy", "Medium", "Hard"]
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "ingredients": {
+          "type": "array"
+        },
+        "instructions": {
+          "type": "array"
+        },
+        "tips": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "targetExpiringItems": {
+          "type": "array"
+        },
+        "imageEmoji": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "isAiGenerated": {
+          "type": "boolean"
+        }
+      },
+      "required": ["id", "householdId", "name", "category", "prepTime", "cookTime", "servings", "difficulty", "description", "ingredients", "instructions", "tips", "imageEmoji"]
+    },
+    "EmailDispatchLog": {
+      "title": "EmailDispatchLog",
+      "description": "Audit log of email alerts sent to household members",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "householdId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "recipientEmail": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "recipientName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "subject": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "itemCount": {
+          "type": "number"
+        },
+        "preview": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "status": {
+          "type": "string",
+          "enum": ["sent", "queued_no_smtp", "failed"]
+        },
+        "errorMessage": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "sentAt": {
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "required": ["id", "householdId", "userId", "recipientEmail", "recipientName", "subject", "itemCount", "preview", "status", "sentAt"]
+    },
+    "EmailDedupRecord": {
+      "title": "EmailDedupRecord",
+      "description": "Deduplication key record preventing repeated auto-send emails per item and date",
+      "type": "object",
+      "properties": {
+        "dedupId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "householdId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "sentDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "status": {
+          "type": "string",
+          "enum": ["sent", "queued_no_smtp"]
+        },
+        "createdAt": {
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "required": ["dedupId", "householdId", "userId", "sentDate", "status", "createdAt"]
+    },
+    "AuthorizedHouseholdEmail": {
+      "title": "AuthorizedHouseholdEmail",
+      "description": "Owner-managed email allowlist entry gating which verified user emails may join or access a household",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 150
+        },
+        "householdId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "inviteCode": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 12,
+          "pattern": "^FRESH-[A-Z0-9]{6}$"
+        },
+        "memberRole": {
+          "type": "string",
+          "enum": ["household_admin", "member"]
+        },
+        "addedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "addedDate": {
+          "type": "string",
+          "maxLength": 30
+        }
+      },
+      "required": ["email", "householdId", "inviteCode", "memberRole", "addedBy", "addedDate"]
+    },
+    "InvitedEmailLookup": {
+      "title": "InvitedEmailLookup",
+      "description": "Email-keyed private invite pointer readable only by the authenticated owner of that exact email",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 150
+        },
+        "householdId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "householdName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "inviteCode": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 12,
+          "pattern": "^FRESH-[A-Z0-9]{6}$"
+        },
+        "adminUserId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "addedDate": {
+          "type": "string",
+          "maxLength": 30
+        }
+      },
+      "required": ["email", "householdId", "householdName", "inviteCode", "adminUserId", "addedDate"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account and active household binding"
+    },
+    "/household_invites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/HouseholdInvite" },
+      "description": "Invite code lookup table mapping FRESH-XXXXXX codes to household IDs"
+    },
+    "/invited_emails/{emailKey}": {
+      "schema": { "$ref": "#/entities/InvitedEmailLookup" },
+      "description": "Private single-email invite lookup readable only by the authenticated holder of that email"
+    },
+    "/households/{householdId}": {
+      "schema": { "$ref": "#/entities/Household" },
+      "description": "Shared household settings and active invite code"
+    },
+    "/households/{householdId}/authorized_emails/{emailKey}": {
+      "schema": { "$ref": "#/entities/AuthorizedHouseholdEmail" },
+      "description": "Owner-controlled allowlist of email addresses authorized to join this household"
+    },
+    "/households/{householdId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/HouseholdMember" },
+      "description": "Household membership gate and email recipient directory"
+    },
+    "/households/{householdId}/grocery_master/{groceryId}": {
+      "schema": { "$ref": "#/entities/GroceryMaster" },
+      "description": "Household-shared reusable grocery master catalog"
+    },
+    "/households/{householdId}/freshness_rules/{ruleId}": {
+      "schema": { "$ref": "#/entities/FreshnessRule" },
+      "description": "Household-shared shelf-life suggestion rules"
+    },
+    "/households/{householdId}/inventory/{inventoryId}": {
+      "schema": { "$ref": "#/entities/InventoryBatch" },
+      "description": "Household-shared batch-tracked grocery inventory"
+    },
+    "/households/{householdId}/purchase_log/{purchaseId}": {
+      "schema": { "$ref": "#/entities/PurchaseLog" },
+      "description": "Household-shared purchase history log"
+    },
+    "/households/{householdId}/consumption_log/{logId}": {
+      "schema": { "$ref": "#/entities/ConsumptionLog" },
+      "description": "Household-shared consumption history log"
+    },
+    "/households/{householdId}/waste_records/{wasteId}": {
+      "schema": { "$ref": "#/entities/WasteRecord" },
+      "description": "Household-shared waste analytics records"
+    },
+    "/households/{householdId}/shopping_items/{shoppingId}": {
+      "schema": { "$ref": "#/entities/ShoppingItem" },
+      "description": "Household-shared shopping list items"
+    },
+    "/households/{householdId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationRecord" },
+      "description": "Household-shared expiry and low-stock notifications"
+    },
+    "/households/{householdId}/recipes/{recipeId}": {
+      "schema": { "$ref": "#/entities/RecipeRecord" },
+      "description": "Household-shared custom recipes"
+    },
+    "/households/{householdId}/email_logs/{logId}": {
+      "schema": { "$ref": "#/entities/EmailDispatchLog" },
+      "description": "Household-shared email dispatch history logs"
+    },
+    "/households/{householdId}/email_dedup/{dedupId}": {
+      "schema": { "$ref": "#/entities/EmailDedupRecord" },
+      "description": "Household-shared auto-send email deduplication keys"
+    }
+  }
+}
